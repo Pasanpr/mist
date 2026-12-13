@@ -1,0 +1,26 @@
+mist.xcodeproj/project.xcproj
+  h_1c9897a1421806 1-142
+mist.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+  h_1c9897a1421806 1-7
+mist.xcodeproj/xcuserdata/pasanpremaratne.xcuserdatad/xcschemes/xcschememanagement.plist
+  h_1c9897a1421806 1-14
+mist/Assets.xcassets/AccentColor.colorset/Contents.json
+  h_1c9897a1421806 1-11
+mist/Assets.xcassets/Contents.json
+  h_1c9897a1421806 1-6
+mist/ContentView.swift
+  h_1c9897a1421806 1-17
+mist/MyApp.swift
+  h_1c9897a1421806 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8711d2bfbf8dc45808b3a1037c6fa9e96ef9dbfa",
+  "prompts": {},
+  "humans": {
+    "h_1c9897a1421806": {
+      "author": "Pasan Premaratne <pasan@premaratne.me>"
+    }
+  }
+}
