@@ -1,0 +1,170 @@
+import CoreLocation
+import CoreMotion
+import Observation
+import os
+
+/// Connects location and motion to the fog store: samples → `SampleProcessor` → `FogStore`.
+///
+/// Tracking is a persisted user choice. When it's on, it resumes on every launch, including
+/// background relaunches by visit or significant-change monitoring.
+@Observable
+final class Tracker {
+    // MARK: Observable state (also drives the debug panel)
+
+    private(set) var isTracking: Bool
+    private(set) var authorization: CLAuthorizationStatus
+    private(set) var hasFullAccuracy: Bool
+    private(set) var motionAuthorization: CMAuthorizationStatus
+    private(set) var isStationary = false
+    private(set) var currentTier: Tier?
+    private(set) var lastSample: LocationSample?
+    private(set) var acceptedSamples = 0
+    private(set) var rejectedSamples = 0
+    private(set) var cellsTouchedThisSession = 0
+    /// Increments after each save, so views know to reload cells.
+    private(set) var storeVersion = 0
+    private(set) var lastError: String?
+
+    let store: FogStore?
+    let config: MistConfig
+
+    // MARK: Private
+
+    private static let trackingEnabledKey = "trackingEnabled"
+    /// Pending segments are saved at least this often while moving.
+    private static let flushInterval: TimeInterval = 20
+
+    @ObservationIgnored private let location = LocationService()
+    @ObservationIgnored private let motion = MotionService()
+    @ObservationIgnored private var processor: SampleProcessor
+    @ObservationIgnored private var pending: [TrackSegment] = []
+    @ObservationIgnored private var lastFlush = Date()
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private let log = Logger(subsystem: "mist", category: "Tracker")
+
+    init(config: MistConfig = .standard) {
+        self.config = config
+        processor = SampleProcessor(config: config)
+        isTracking = UserDefaults.standard.bool(forKey: Tracker.trackingEnabledKey)
+        authorization = location.authorizationStatus
+        hasFullAccuracy = location.hasFullAccuracy
+        motionAuthorization = motion.authorizationStatus
+
+        do {
+            store = try FogStore(directory: FogStore.defaultDirectory())
+        } catch {
+            store = nil
+            lastError = "Couldn't open fog storage: \(error.localizedDescription)"
+        }
+
+        location.onSample = { [weak self] in self?.handle($0) }
+        location.onVisit = { [weak self] in self?.handle($0) }
+        location.onStationaryChange = { [weak self] stationary in
+            guard let self, stationary != self.isStationary else { return }
+            self.isStationary = stationary
+            // Updates pause while stationary, so save the tail of the path now rather than later.
+            if stationary { self.flush() }
+        }
+        location.onAuthorizationChange = { [weak self] in self?.refreshPermissions() }
+        motion.onChange = { [weak self] in self?.refreshPermissions() }
+    }
+
+    // MARK: Control
+
+    /// Called at launch: picks tracking back up if the user left it on.
+    func resumeIfNeeded() {
+        if isTracking { beginTracking() }
+    }
+
+    func startTracking() {
+        isTracking = true
+        UserDefaults.standard.set(true, forKey: Tracker.trackingEnabledKey)
+        if authorization == .notDetermined {
+            location.requestWhenInUseAuthorization()
+        }
+        beginTracking()
+    }
+
+    func stopTracking() {
+        flush()
+        location.stop()
+        motion.stop()
+        isTracking = false
+        UserDefaults.standard.set(false, forKey: Tracker.trackingEnabledKey)
+    }
+
+    func requestAlwaysAuthorization() {
+        location.requestAlwaysAuthorization()
+    }
+
+    /// Saves everything gathered so far. Call when the app moves to the background.
+    func flush() {
+        pending += processor.flush()
+        lastFlush = Date()
+        guard !pending.isEmpty, let store else { return }
+
+        let segments = pending
+        pending = []
+        let engine = RevealEngine(config: config)
+        let previous = saveTask
+        // Chain saves so they land in order.
+        saveTask = Task { [weak self] in
+            await previous?.value
+            do {
+                let touched = try await store.reveal(segments, using: engine)
+                self?.cellsTouchedThisSession += touched
+                self?.storeVersion += 1
+            } catch {
+                self?.log.error("Saving fog failed: \(error.localizedDescription, privacy: .public)")
+                self?.lastError = "Saving fog failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Erases all revealed cells (debug).
+    func eraseAll() async {
+        pending = []
+        await saveTask?.value
+        do {
+            try await store?.deleteAll()
+            storeVersion += 1
+        } catch {
+            lastError = "Erasing failed: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Handling input
+
+    private func beginTracking() {
+        location.start()
+        motion.start()
+        refreshPermissions()
+    }
+
+    private func handle(_ sample: LocationSample) {
+        lastSample = sample
+        pending += processor.process(sample, motion: motion.timeline)
+        acceptedSamples = processor.acceptedCount
+        rejectedSamples = processor.rejectedCount
+
+        if let tier = processor.currentTier, tier != currentTier {
+            currentTier = tier
+            location.setMode(LocationService.Mode(tier: tier))
+        }
+        if Date().timeIntervalSince(lastFlush) >= Tracker.flushInterval || pending.count >= 10 {
+            flush()
+        }
+    }
+
+    private func handle(_ visit: VisitSample) {
+        guard let dwell = processor.dwellSegment(for: visit, now: Date()) else { return }
+        pending.append(dwell)
+        flush()
+    }
+
+    private func refreshPermissions() {
+        authorization = location.authorizationStatus
+        hasFullAccuracy = location.hasFullAccuracy
+        motionAuthorization = motion.authorizationStatus
+    }
+}

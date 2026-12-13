@@ -31,7 +31,7 @@ nonisolated struct FogChunk: Equatable, Sendable {
 
 // MARK: - Binary encoding
 
-extension FogChunk {
+nonisolated extension FogChunk {
     nonisolated enum DecodingError: Error, Equatable {
         case truncated
         case unsupportedVersion(UInt8)

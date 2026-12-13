@@ -38,13 +38,36 @@ nonisolated struct MistConfig: Sendable {
     /// Touches of a cell closer together than this count as one visit.
     var visitDebounce: TimeInterval = 3 * 60 * 60
 
-    // MARK: Location filtering (used from M2)
+    // MARK: Location processing
 
     /// Samples with worse horizontal accuracy are dropped, in meters.
     var maxAccuracyMeters: Double = 50
 
     /// Above this speed we assume a flight and reveal nothing, in meters per second (150 km/h).
     var flightSpeedCutoff: Double = 150 / 3.6
+
+    /// A jump this far, faster than `flightSpeedCutoff`, starts a new path instead of drawing a line.
+    var teleportMinimumMeters: Double = 500
+
+    /// Samples further apart in time than this aren't joined into one path.
+    var maxSegmentTimeGap: TimeInterval = 5 * 60
+
+    /// Open segments are emitted once they reach this many points.
+    var maxPointsPerSegment = 200
+
+    /// Speed fallbacks when there's no motion data, in meters per second.
+    var footMaxSpeed: Double = 2.5
+    var cycleMaxSpeed: Double = 7
+
+    /// Faster than this, "walking" or "cycling" from CoreMotion is overridden to transit (≈32 km/h).
+    var motionOverrideSpeed: Double = 9
+
+    /// Staying within this radius for this long counts as a dwell.
+    var dwellRadiusMeters: Double = 30
+    var dwellMinimumDuration: TimeInterval = 10 * 60
+
+    /// System visits less accurate than this are ignored, in meters.
+    var maxVisitAccuracyMeters: Double = 100
 
     static let standard = MistConfig()
 }

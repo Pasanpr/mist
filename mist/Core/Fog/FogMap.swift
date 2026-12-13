@@ -2,13 +2,18 @@ import Foundation
 
 /// An in-memory set of chunks, tracking which ones changed since they were last saved.
 ///
-/// Persistence (SwiftData `FogChunk` rows) arrives in M2; this is the working copy it will load into.
+/// `FogStore` loads chunks into a map, applies changes, and saves the dirty ones.
 nonisolated struct FogMap: Sendable {
     private(set) var chunks: [ChunkID: FogChunk] = [:]
     private(set) var dirtyChunks: Set<ChunkID> = []
 
     init(chunks: [FogChunk] = []) {
         for chunk in chunks { self.chunks[chunk.id] = chunk }
+    }
+
+    /// Adds a chunk loaded from storage. Doesn't mark it dirty.
+    mutating func insert(_ chunk: FogChunk) {
+        chunks[chunk.id] = chunk
     }
 
     subscript(cell: CellID) -> CellState? {

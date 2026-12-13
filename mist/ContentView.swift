@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct ContentView: View {
-    var body: some View {
-        Text("Mist")
-            .font(.largeTitle)
-            .padding()
-    }
-}
+    @Environment(Tracker.self) private var tracker
+    @Environment(\.scenePhase) private var scenePhase
 
-#Preview {
-    ContentView()
+    var body: some View {
+        DebugMapView()
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { tracker.flush() }
+            }
+    }
 }

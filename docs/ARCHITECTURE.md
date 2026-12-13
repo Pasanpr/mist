@@ -99,7 +99,7 @@ Why a last-visit date for each **tier** instead of one "expires at" date:
 
 | Data | Store | Why |
 |---|---|---|
-| Fog chunks | SwiftData `FogChunk { key: Int64, data: Data }`, sparse cell map encoded as binary | Hundreds of thousands of cells as individual SwiftData rows would be slow; one row per chunk is fast to load for rendering |
+| Fog chunks | One binary file per chunk in Application Support/Fog (`FogStore` actor), sparse cell map | Per-cell rows would be slow. Files rather than SwiftData blobs: always read and written whole, writable in the background while locked (`completeUntilFirstUserAuthentication`), and no main-actor model-context friction. CloudKit sync can upload them as assets |
 | Home history | SwiftData `HomePeriod { coordinate, start, end?, source: .user/.detected, confirmed }` | Small, relational |
 | Places and visits (stats) | SwiftData `PlaceStat { kind: city/country/region, id, name, visitCount, firstVisit, lastVisit }` | Small, queryable |
 | Daily summary | SwiftData `DaySummary { date, newCells, distanceByMode, places }` | Powers the journal and timeline features |
@@ -327,7 +327,7 @@ mistTests/        Core/ is tested here (grid, decay, reveal, trust)
 |---|---|---|
 | M0 | Project setup | §15 done; app builds on iOS 17 |
 | M1 ✅ | Core logic | Grid, CellState encoding, DecayModel and RevealEngine with unit tests; feeding a fake GPX track produces the expected cells |
-| M2 | Tracking | Foreground and background tracking with motion classification; debug map draws raw cells; battery measured |
+| M2 ✅ (battery not yet measured) | Tracking | Foreground and background tracking with motion classification; debug map draws raw cells; battery measured |
 | M3 | Fog | `FogTileOverlay` with soft edges, gradual haze and LOD; time-travel debug slider |
 | M4 | Home | Manual and detected home, confirmation flow, decay relative to home, moving house |
 | M5 | Journal | Basic stats: area, countries/cities with visit counts, new cells per day |

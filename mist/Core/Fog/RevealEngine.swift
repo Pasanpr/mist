@@ -24,12 +24,17 @@ nonisolated struct RevealEngine: Sendable {
     @discardableResult
     func reveal(_ segment: TrackSegment, into map: inout FogMap) -> Int {
         let touched = cells(for: segment)
+        record(touched, from: segment, into: &map)
+        return touched.count
+    }
+
+    /// Records cells already computed by `cells(for:)`, e.g. after loading the chunks they live in.
+    func record(_ touched: [CellID: Date], from segment: TrackSegment, into map: inout FogMap) {
         for (cell, date) in touched {
             map.update(cell) {
                 $0.recordVisit(tier: segment.tier, at: date, trust: segment.trust, debounce: config.visitDebounce)
             }
         }
-        return touched.count
     }
 
     /// Every cell the segment reveals, with the latest time it was touched.
