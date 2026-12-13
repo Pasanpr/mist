@@ -64,6 +64,15 @@ final class LocationService: NSObject {
         manager.stopMonitoringSignificantLocationChanges()
     }
 
+    /// Stops the continuous GPS path (and the background session that keeps it alive) but keeps
+    /// visit and significant-change monitoring, which cost little and wake the app to resume later.
+    func pauseLiveUpdates() {
+        liveTask?.cancel()
+        liveTask = nil
+        backgroundSession?.invalidate()
+        backgroundSession = nil
+    }
+
     /// Switches the live-update configuration to suit how the user is moving.
     func setMode(_ newMode: Mode) {
         guard newMode != mode else { return }

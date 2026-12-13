@@ -69,6 +69,20 @@ nonisolated struct MistConfig: Sendable {
     /// System visits less accurate than this are ignored, in meters.
     var maxVisitAccuracyMeters: Double = 100
 
+    // MARK: Home detection (ARCHITECTURE.md §9)
+
+    /// Where the user is at this hour (local time) decides where they slept that night.
+    var homeCheckHour = 3
+    /// Recent nights looked at, and how many must be at the same place to suggest it as home.
+    var homeNightsConsidered = 10
+    var homeNightsRequired = 5
+    /// Nights within this distance of each other count as the same place.
+    var homeClusterRadiusMeters: Double = 150
+    /// A suggestion this far from the current home means the user may have moved.
+    var homeMovedDistanceMeters: Double = 1_000
+    /// Stays older than this are forgotten.
+    var stayRetentionDays = 30
+
     static let standard = MistConfig()
 }
 

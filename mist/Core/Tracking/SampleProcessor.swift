@@ -113,6 +113,15 @@ nonisolated struct SampleProcessor: Sendable {
         return [segment]
     }
 
+    /// Forgets the path so far, so the next sample starts a new one (e.g. after a pause, which
+    /// shouldn't be bridged by a straight line). Call `flush()` first to keep what was gathered.
+    mutating func breakPath() {
+        open = nil
+        lastAccepted = nil
+        dwellAnchor = nil
+        dwellEmitted = false
+    }
+
     /// A dwell segment for a completed system visit, if it was long and accurate enough.
     func dwellSegment(for visit: VisitSample, now: Date) -> TrackSegment? {
         guard visit.horizontalAccuracy >= 0, visit.horizontalAccuracy <= config.maxVisitAccuracyMeters,

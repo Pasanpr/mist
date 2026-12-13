@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Core uses its own type rather than `CLLocationCoordinate2D` so the logic stays
 /// free of CoreLocation and is trivially `Sendable` and `Hashable`.
-nonisolated struct GeoPoint: Hashable, Sendable {
+nonisolated struct GeoPoint: Hashable, Sendable, Codable {
     var latitude: Double
     var longitude: Double
 

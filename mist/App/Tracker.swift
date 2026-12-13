@@ -25,14 +25,18 @@ final class Tracker {
     /// Increments after each save, so views know to reload cells.
     private(set) var storeVersion = 0
     private(set) var lastError: String?
+    /// Tracking is paused until this time, if set.
+    private(set) var pausedUntil: Date?
 
     let store: FogStore?
     let config: MistConfig
+    let home: HomeStore
 
     // MARK: Private
 
     /// The Always prompt can only be shown once; after that the user has to use Settings.
     private static let askedForAlwaysKey = "askedForAlwaysLocation"
+    private static let pausedUntilKey = "trackingPausedUntil"
     /// Pending segments are saved at least this often while moving.
     private static let flushInterval: TimeInterval = 20
 
@@ -43,10 +47,13 @@ final class Tracker {
     @ObservationIgnored private var lastFlush = Date()
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "mist", category: "Tracker")
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
 
     init(config: MistConfig = .standard) {
         self.config = config
         processor = SampleProcessor(config: config)
+        home = HomeStore(config: config)
+        pausedUntil = UserDefaults.standard.object(forKey: Tracker.pausedUntilKey) as? Date
         authorization = location.authorizationStatus
         hasFullAccuracy = location.hasFullAccuracy
         motionAuthorization = motion.authorizationStatus
@@ -63,8 +70,15 @@ final class Tracker {
         location.onStationaryChange = { [weak self] stationary in
             guard let self, stationary != self.isStationary else { return }
             self.isStationary = stationary
-            // Updates pause while stationary, so save the tail of the path now rather than later.
-            if stationary { self.flush() }
+            if stationary {
+                // Updates pause while stationary, so save the tail of the path now rather than later.
+                self.flush()
+                if let sample = self.lastSample, !self.isPaused {
+                    self.home.beganStationary(at: sample.coordinate, time: sample.timestamp)
+                }
+            } else {
+                self.home.endedStationary(at: Date(), location: self.lastSample?.coordinate)
+            }
         }
         location.onAuthorizationChange = { [weak self] in self?.authorizationChanged() }
         motion.onChange = { [weak self] in self?.refreshPermissions() }
@@ -82,6 +96,56 @@ final class Tracker {
         location.start()
         motion.start()
         refreshPermissions()
+        if isPaused {
+            location.pauseLiveUpdates()
+            scheduleResume()
+        } else if pausedUntil != nil {
+            resume()
+        }
+        home.refreshSuggestion()
+    }
+
+    var isPaused: Bool {
+        pausedUntil.map { $0 > Date() } ?? false
+    }
+
+    /// Stops recording until `date`. Visit and significant-change monitoring keep running so the
+    /// app is woken to resume on time even if it's been closed.
+    func pause(until date: Date) {
+        flush()
+        processor.breakPath()
+        home.endedStationary(at: Date(), location: lastSample?.coordinate)
+        pausedUntil = date
+        UserDefaults.standard.set(date, forKey: Tracker.pausedUntilKey)
+        location.pauseLiveUpdates()
+        scheduleResume()
+    }
+
+    func resume() {
+        resumeTask?.cancel()
+        pausedUntil = nil
+        UserDefaults.standard.removeObject(forKey: Tracker.pausedUntilKey)
+        location.start()
+    }
+
+    /// Resumes on time while the app is running. If it's suspended instead, the next location
+    /// event or launch notices the pause has ended.
+    private func scheduleResume() {
+        resumeTask?.cancel()
+        guard let pausedUntil else { return }
+        resumeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, pausedUntil.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            self?.resume()
+        }
+    }
+
+    /// Ends an expired pause. Returns whether tracking is still paused.
+    private func checkPause() -> Bool {
+        guard pausedUntil != nil else { return false }
+        if isPaused { return true }
+        resume()
+        return false
     }
 
     /// Asks for whatever location permission is still missing. Call when the app is on screen:
@@ -122,8 +186,10 @@ final class Tracker {
         }
     }
 
-    /// Erases all revealed cells (debug).
+    /// Erases everything Mist has stored: revealed cells, home and recent stays.
     func eraseAll() async {
+        home.eraseAll()
+        processor.breakPath()
         pending = []
         await saveTask?.value
         do {
@@ -148,6 +214,11 @@ final class Tracker {
     }
 
     private func handle(_ sample: LocationSample) {
+        guard !checkPause() else { return }
+        if home.hasOpenStay, !isStationary {
+            // A fix after a stationary stretch the app slept through (or was closed during).
+            home.endedStationary(at: sample.timestamp, location: sample.coordinate)
+        }
         lastSample = sample
         pending += processor.process(sample, motion: motion.timeline)
         acceptedSamples = processor.acceptedCount
@@ -163,6 +234,11 @@ final class Tracker {
     }
 
     private func handle(_ visit: VisitSample) {
+        guard !checkPause() else { return }
+        if visit.horizontalAccuracy >= 0, visit.horizontalAccuracy <= config.maxVisitAccuracyMeters,
+           let arrival = visit.arrival {
+            home.record(Stay(coordinate: visit.coordinate, start: arrival, end: visit.departure ?? Date()))
+        }
         guard let dwell = processor.dwellSegment(for: visit, now: Date()) else { return }
         pending.append(dwell)
         flush()

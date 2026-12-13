@@ -13,6 +13,7 @@ struct ExploreView: View {
     /// Trial look for the Mapbox map (debug).
     @AppStorage("mapLook") private var mapLook = MapLook.dusk
     @State private var follow = MapFollow()
+    @State private var showingSettings = false
 
     var body: some View {
         Group {
@@ -27,16 +28,32 @@ struct ExploreView: View {
                     }
                 }
                 .ignoresSafeArea()
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.title3)
+                            .frame(width: 44, height: 44)
+                            .background(.regularMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing)
+                    .accessibilityLabel("Settings")
+                }
             } else {
                 ContentUnavailableView("Fog storage unavailable", systemImage: "exclamationmark.triangle",
                                        description: Text(tracker.lastError ?? ""))
             }
         }
+        .sheet(isPresented: $showingSettings) { SettingsView() }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .trailing, spacing: 12) {
                 RecenterButton(follow: follow)
                     .padding(.trailing)
                 LocationPermissionBanner()
+                HomeSuggestionCard(home: tracker.home)
                 DebugPanel(timeTravelDays: $timeTravelDays, mapProvider: $mapProvider, mapLook: $mapLook)
             }
         }
@@ -45,7 +62,8 @@ struct ExploreView: View {
     private var clarity: FogClarity {
         // Whole days, so the fog only re-renders when the day changes.
         let today = FogCalendar.dayValue(for: Date()).rounded(.down) + timeTravelDays
-        return FogClarity(model: DecayModel(config: tracker.config), today: today)
+        return FogClarity(model: DecayModel(config: tracker.config), today: today,
+                          home: tracker.home.home?.coordinate)
     }
 }
 
@@ -56,6 +74,7 @@ private struct DebugPanel: View {
     @Binding var mapLook: MapLook
     @State private var expanded = false
     @State private var confirmingErase = false
+    @AppStorage(UnitSystem.storageKey) private var units = UnitSystem.regionDefault
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -126,7 +145,7 @@ private struct DebugPanel: View {
     }
 
     private func speedText(_ speed: Double) -> String {
-        speed < 0 ? "speed ?" : "\(String(format: "%.1f", speed * 3.6)) km/h"
+        speed < 0 ? "speed ?" : units.format(metersPerSecond: speed)
     }
 }
 
