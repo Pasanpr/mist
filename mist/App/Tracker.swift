@@ -6,9 +6,13 @@ import os
 /// Connects location and motion to the fog store: samples → `SampleProcessor` → `FogStore`.
 ///
 /// Tracking is always on: there's nothing to remember to switch on. It starts on every launch,
-/// including background relaunches by visit or significant-change monitoring, and pauses on its own
-/// while the user is stationary. The first time the app is opened it asks for location
-/// permission, then for Always, which background tracking needs.
+/// including background relaunches by visit, significant-change or geofence events. The first
+/// time the app is opened it asks for location permission, then for Always, which background
+/// tracking needs.
+///
+/// To save power it alternates between moving (GPS on) and resting (GPS off, a geofence around
+/// where the user stopped). A manual recording keeps GPS on until the user stops it
+/// (ARCHITECTURE.md §6.2).
 @Observable
 final class Tracker {
     // MARK: Observable state (also drives the debug panel)
@@ -27,6 +31,28 @@ final class Tracker {
     private(set) var lastError: String?
     /// Tracking is paused until this time, if set.
     private(set) var pausedUntil: Date?
+    /// Where the user stopped, while GPS is off.
+    private(set) var restSpot: RestSpot?
+    /// The manual recording in progress, if any.
+    private(set) var recording: Recording?
+    /// The most recent recording, once stopped.
+    private(set) var lastRecording: Recording?
+
+    /// A walk (or ride) the user chose to record. GPS stays on, even through short stops.
+    struct Recording: Codable, Equatable {
+        var start: Date
+        var end: Date?
+        var meters: Double = 0
+        var lastPoint: GeoPoint?
+    }
+
+    enum Activity { case moving, resting, recording, paused }
+
+    var activity: Activity {
+        if isPaused { return .paused }
+        if recording != nil { return .recording }
+        return restSpot == nil ? .moving : .resting
+    }
 
     let store: FogStore?
     let config: MistConfig
@@ -37,6 +63,8 @@ final class Tracker {
     /// The Always prompt can only be shown once; after that the user has to use Settings.
     private static let askedForAlwaysKey = "askedForAlwaysLocation"
     private static let pausedUntilKey = "trackingPausedUntil"
+    private static let restSpotKey = "trackingRestSpot"
+    private static let recordingKey = "trackingRecording"
     /// Pending segments are saved at least this often while moving.
     private static let flushInterval: TimeInterval = 20
 
@@ -48,12 +76,17 @@ final class Tracker {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "mist", category: "Tracker")
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    @ObservationIgnored private var restTimer: Task<Void, Never>?
+    /// The spot just left: the next good fix is joined to it, across the stretch GPS missed.
+    @ObservationIgnored private var bridgeFrom: RestSpot?
 
     init(config: MistConfig = .standard) {
         self.config = config
         processor = SampleProcessor(config: config)
         home = HomeStore(config: config)
         pausedUntil = UserDefaults.standard.object(forKey: Tracker.pausedUntilKey) as? Date
+        restSpot = Tracker.load(RestSpot.self, key: Tracker.restSpotKey)
+        recording = Tracker.load(Recording.self, key: Tracker.recordingKey)
         authorization = location.authorizationStatus
         hasFullAccuracy = location.hasFullAccuracy
         motionAuthorization = motion.authorizationStatus
@@ -76,10 +109,13 @@ final class Tracker {
                 if let sample = self.lastSample, !self.isPaused {
                     self.home.beganStationary(at: sample.coordinate, time: sample.timestamp)
                 }
+                self.scheduleRest()
             } else {
+                self.restTimer?.cancel()
                 self.home.endedStationary(at: Date(), location: self.lastSample?.coordinate)
             }
         }
+        location.onLeftRestArea = { [weak self] in self?.leaveRest() }
         location.onAuthorizationChange = { [weak self] in self?.authorizationChanged() }
         motion.onChange = { [weak self] in self?.refreshPermissions() }
     }
@@ -93,7 +129,8 @@ final class Tracker {
 
     /// Called at every launch. Starts tracking (it waits for permission if there isn't any yet).
     func start() {
-        location.start()
+        // A relaunch while resting keeps GPS off; the geofence wakes the app when the user leaves.
+        location.start(resting: restSpot != nil && recording == nil)
         motion.start()
         refreshPermissions()
         if isPaused {
@@ -114,7 +151,10 @@ final class Tracker {
     func pause(until date: Date) {
         flush()
         processor.breakPath()
+        restTimer?.cancel()
         home.endedStationary(at: Date(), location: lastSample?.coordinate)
+        restSpot = nil
+        Tracker.save(RestSpot?.none, key: Tracker.restSpotKey)
         pausedUntil = date
         UserDefaults.standard.set(date, forKey: Tracker.pausedUntilKey)
         location.pauseLiveUpdates()
@@ -125,7 +165,93 @@ final class Tracker {
         resumeTask?.cancel()
         pausedUntil = nil
         UserDefaults.standard.removeObject(forKey: Tracker.pausedUntilKey)
+        restSpot = nil
+        Tracker.save(RestSpot?.none, key: Tracker.restSpotKey)
         location.start()
+    }
+
+    // MARK: Resting
+
+    /// Rests once the system has reported the user as stationary for a while.
+    private func scheduleRest() {
+        restTimer?.cancel()
+        restTimer = Task { [weak self] in
+            guard let delay = self?.config.restAfterStationary else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.isStationary else { return }
+            self.rest()
+        }
+    }
+
+    /// Turns GPS off and watches a geofence around where the user stopped. Only with Always
+    /// permission: without it the app couldn't turn GPS back on from the background.
+    func rest() {
+        guard restSpot == nil, recording == nil, !isPaused, canTrackInBackground,
+              let sample = lastSample, sample.horizontalAccuracy >= 0,
+              sample.horizontalAccuracy <= config.restRadiusMeters else { return }
+        flush()
+        processor.breakPath()
+        if !home.hasOpenStay {
+            home.beganStationary(at: sample.coordinate, time: sample.timestamp)
+        }
+        let spot = RestSpot(center: sample.coordinate, since: Date())
+        restSpot = spot
+        Tracker.save(spot, key: Tracker.restSpotKey)
+        location.rest(at: spot.center, radius: config.restRadiusMeters)
+        log.info("Resting")
+    }
+
+    /// The user left their rest spot: GPS back on.
+    private func leaveRest() {
+        guard let spot = restSpot else { return }
+        restTimer?.cancel()
+        restSpot = nil
+        Tracker.save(RestSpot?.none, key: Tracker.restSpotKey)
+        bridgeFrom = spot
+        isStationary = false
+        home.endedStationary(at: Date(), location: spot.center)
+        location.beginMoving()
+        log.info("Moving")
+    }
+
+    // MARK: Recording
+
+    /// Starts a manual recording: GPS stays on until `stopRecording()`.
+    func startRecording() {
+        guard recording == nil else { return }
+        if isPaused { resume() }
+        leaveRest()
+        restTimer?.cancel()
+        let started = Recording(start: Date(), lastPoint: lastSample?.coordinate)
+        recording = started
+        Tracker.save(started, key: Tracker.recordingKey)
+        location.beginMoving()
+    }
+
+    func stopRecording() {
+        guard var finished = recording else { return }
+        flush()
+        finished.end = Date()
+        lastRecording = finished
+        recording = nil
+        Tracker.save(Recording?.none, key: Tracker.recordingKey)
+        // Back to automatic: if the user is standing still, rest after the usual wait.
+        if isStationary { scheduleRest() }
+    }
+
+    // MARK: Saved state
+
+    private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private static func save<T: Encodable>(_ value: T?, key: String) {
+        if let value, let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     /// Resumes on time while the app is running. If it's suspended instead, the next location
@@ -215,12 +341,35 @@ final class Tracker {
 
     private func handle(_ sample: LocationSample) {
         guard !checkPause() else { return }
+        if let spot = restSpot {
+            // Resting: readings here come from significant-change monitoring. Only act on one that
+            // shows the user has left; coarse readings shouldn't reveal anything.
+            guard spot.hasLeft(given: sample, radius: config.restRadiusMeters) else { return }
+            leaveRest()
+        }
+        if let spot = bridgeFrom, sample.horizontalAccuracy >= 0,
+           sample.horizontalAccuracy <= config.maxAccuracyMeters {
+            bridgeFrom = nil
+            if let bridge = spot.bridge(to: sample, config: config) { pending.append(bridge) }
+        }
         if home.hasOpenStay, !isStationary {
             // A fix after a stationary stretch the app slept through (or was closed during).
             home.endedStationary(at: sample.timestamp, location: sample.coordinate)
         }
         lastSample = sample
-        pending += processor.process(sample, motion: motion.timeline)
+        let accepted = processor.acceptedCount
+        let completed = processor.process(sample, motion: motion.timeline)
+        pending += completed
+        if processor.acceptedCount > accepted, var current = recording {
+            if let last = current.lastPoint { current.meters += last.distance(to: sample.coordinate) }
+            current.lastPoint = sample.coordinate
+            recording = current
+            Tracker.save(current, key: Tracker.recordingKey)
+        }
+        // Staying put long enough to count as a dwell is another reason to rest.
+        if completed.contains(where: { $0.tier == .dwell }) {
+            rest()
+        }
         acceptedSamples = processor.acceptedCount
         rejectedSamples = processor.rejectedCount
 
@@ -235,6 +384,11 @@ final class Tracker {
 
     private func handle(_ visit: VisitSample) {
         guard !checkPause() else { return }
+        // A departure from where the user is resting: they've left, so GPS goes back on.
+        if let spot = restSpot, visit.departure != nil,
+           spot.center.distance(to: visit.coordinate) <= config.restRadiusMeters + max(visit.horizontalAccuracy, 0) {
+            leaveRest()
+        }
         if visit.horizontalAccuracy >= 0, visit.horizontalAccuracy <= config.maxVisitAccuracyMeters,
            let arrival = visit.arrival {
             home.record(Stay(coordinate: visit.coordinate, start: arrival, end: visit.departure ?? Date()))

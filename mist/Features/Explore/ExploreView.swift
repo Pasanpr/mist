@@ -40,6 +40,16 @@ struct ExploreView: View {
             // at the top on most iPhones and moves it to the side edge on iPhone Duo, like Maps.
             .toolbar {
                 ToolbarItemGroup {
+                    if tracker.recording == nil {
+                        Button { tracker.startRecording() } label: {
+                            Label("Record", systemImage: "record.circle")
+                        }
+                    } else {
+                        Button { tracker.stopRecording() } label: {
+                            Label("Stop recording", systemImage: "stop.circle.fill")
+                        }
+                        .tint(.red)
+                    }
                     Button { follow.recenter() } label: {
                         Label("Show my location", systemImage: follow.isFollowing ? "location.fill" : "location")
                     }
@@ -53,6 +63,7 @@ struct ExploreView: View {
             .sheet(isPresented: $showingSettings) { SettingsView() }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 12) {
+                    RecordingCard()
                     LocationPermissionBanner()
                     HomeSuggestionCard(home: tracker.home)
                     DebugPanel(timeTravelDays: $timeTravelDays, mapProvider: $mapProvider, mapLook: $mapLook)
@@ -117,6 +128,7 @@ private struct DebugPanel: View {
                 Group {
                     Text("Location: \(tracker.authorization.label)\(tracker.hasFullAccuracy ? "" : " (approximate only!)")")
                     Text("Motion: \(tracker.motionAuthorization.label)")
+                    Text("Tracking: \(String(describing: tracker.activity))")
                     Text("Mode: \(tracker.currentTier.map { "\($0)" } ?? "–")\(tracker.isStationary ? ", stationary" : "")")
                     if let sample = tracker.lastSample {
                         Text("Last fix: ±\(Int(sample.horizontalAccuracy)) m, \(speedText(sample.speed)), \(sample.timestamp.formatted(date: .omitted, time: .standard))\(sample.isSimulated ? ", simulated" : "")")
@@ -128,6 +140,8 @@ private struct DebugPanel: View {
 
                 HStack {
                     Spacer()
+                    Button("Rest now") { tracker.rest() }
+                        .disabled(tracker.activity != .moving)
                     Button("Erase all", role: .destructive) { confirmingErase = true }
                 }
                 .font(.caption)

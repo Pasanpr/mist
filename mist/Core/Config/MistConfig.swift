@@ -69,6 +69,16 @@ nonisolated struct MistConfig: Sendable {
     /// System visits less accurate than this are ignored, in meters.
     var maxVisitAccuracyMeters: Double = 100
 
+    // MARK: Resting (ARCHITECTURE.md §6.2)
+
+    /// After stopping, GPS turns off and a geofence this size watches for the user leaving.
+    var restRadiusMeters: Double = 150
+    /// How long the system must report the user as stationary before resting.
+    var restAfterStationary: TimeInterval = 3 * 60
+    /// The path missed between leaving a rest spot and the first GPS fix is drawn as a straight
+    /// line when it's at most this long; further than that the gap stays open.
+    var restBridgeMaxMeters: Double = 600
+
     // MARK: Home detection (ARCHITECTURE.md §9)
 
     /// Where the user is at this hour (local time) decides where they slept that night.

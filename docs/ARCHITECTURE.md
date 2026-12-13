@@ -163,20 +163,30 @@ Values are interpolated between the bands so there's no visible edge at a band b
 
 - **`CLLocationUpdate.liveUpdates(_:)`** (async sequence) for foreground and active tracking. The configuration switches between `.fitness`, `.otherNavigation` and `.automotiveNavigation` depending on the detected mode.
 - **`CLBackgroundActivitySession`** to keep updates running in the background (with `UIBackgroundModes: location`).
-- **`CLLocationUpdate.isStationary`** to stop high-accuracy tracking when the user isn't moving. This is the biggest battery saving.
+- **`CLLocationUpdate.isStationary`** to tell when the user has stopped, which starts resting (§6.2).
+- **`CLMonitor`** (iOS 17) geofences: one around the rest spot, to turn GPS back on when the user leaves.
 - **Visit monitoring and significant-change monitoring** (`CLLocationManager`) as cheap "wake up" triggers that relaunch the app after the system terminates it, and to detect dwells.
 - **`CMMotionActivityManager`** to classify walking, running, cycling, automotive or stationary. **`CMPedometer`** for step counts (used for trust scoring).
 
 ### 6.2 Battery strategy
 
+Tracking alternates between **moving** and **resting** on its own. It used to keep a background session open all the time, so GPS stayed ready and the location indicator stayed on even while the user sat at home for hours.
+
 | State | What's running |
 |---|---|
-| Stationary | Live updates paused (iOS handles this when stationary); visits + significant-change monitoring only |
-| Moving on foot / by bike | `.fitness` live updates |
-| Moving by vehicle | `.automotiveNavigation`, lower desired accuracy; reveals a thin strip only |
+| Resting (the usual state at home, work, anywhere the user stops) | No GPS and no background session. A `CLMonitor` geofence (150 m) around the rest spot, plus visits + significant-change monitoring. Close to zero cost |
+| Moving on foot / by bike | `.fitness` live updates in a `CLBackgroundActivitySession` |
+| Moving by vehicle | `.automotiveNavigation`; reveals a thin strip only |
+| Recording (manual) | Live updates stay on until the user taps Stop, even through short stops |
 | > 150 km/h (flight) | Ignore samples; nothing is revealed |
 
-Target: **< 5% battery per day** for a typical commuter. Measure this with Instruments' energy log before beta.
+- **Moving → resting:** iOS reports the user stationary for 3 minutes, or the sample processor sees a dwell (10 min within 30 m). The path so far is saved, GPS stops and the geofence is placed. Only with Always permission, since the app has to turn GPS back on from the background.
+- **Resting → moving:** the geofence reports an exit, a visit at the rest spot gets a departure, or a significant-change reading is clearly outside the spot (distance minus its accuracy > 150 m). The rest spot is saved, so a relaunch by any of these keeps GPS off until then.
+- **The gap:** an exit arrives 100–200 m after leaving. The first good fix is joined to the rest spot with a straight segment (transit tier, low trust), up to 600 m; further than that the gap stays open. The spot itself is already cleared as a dwell.
+- **Recording:** a Record button in the map toolbar keeps GPS on until Stop, then shows the distance and time. A Lock Screen Live Activity needs a widget extension target (not built yet).
+- Pausing (Settings) stops live updates and clears the rest spot; visits and significant changes keep running so the app wakes to resume.
+
+Target: **< 5% battery per day** for a typical commuter. Measure this with Instruments' energy log before beta, and check on a real device how quickly the geofence fires.
 
 ### 6.3 SampleProcessor
 

@@ -1,11 +1,15 @@
 import CoreLocation
 
-/// Wraps CoreLocation (ARCHITECTURE.md §6.1).
+/// Wraps CoreLocation (ARCHITECTURE.md §6.1, §6.2).
 ///
-/// - `CLLocationUpdate.liveUpdates` for the actual path, kept alive in the background by a
-///   `CLBackgroundActivitySession`. The system pauses it on its own while the user is stationary.
-/// - Visit and significant-change monitoring (Always permission only): cheap signals that also
-///   relaunch the app after the system terminates it.
+/// Two states:
+/// - **Moving:** `CLLocationUpdate.liveUpdates` for the actual path, kept alive in the background
+///   by a `CLBackgroundActivitySession`.
+/// - **Resting:** no GPS and no background session. A geofence (`CLMonitor`) around where the user
+///   stopped reports them leaving, which switches back to moving.
+///
+/// Visit and significant-change monitoring (Always permission only) run in both states: cheap
+/// signals that also relaunch the app after the system terminates it.
 final class LocationService: NSObject {
     enum Mode: Equatable {
         /// On foot or by bike.
@@ -22,12 +26,19 @@ final class LocationService: NSObject {
     var onVisit: ((VisitSample) -> Void)?
     var onAuthorizationChange: (() -> Void)?
     var onStationaryChange: ((Bool) -> Void)?
+    /// The user left the rest geofence.
+    var onLeftRestArea: (() -> Void)?
 
     private let manager = CLLocationManager()
     private var liveTask: Task<Void, Never>?
     private var backgroundSession: CLBackgroundActivitySession?
     private(set) var mode: Mode = .fitness
     private(set) var isRunning = false
+    /// GPS is off and the geofence is watching.
+    private(set) var isResting = false
+    private var monitor: CLMonitor?
+    private var monitorTask: Task<Void, Never>?
+    private static let restCondition = "rest"
 
     override init() {
         super.init()
@@ -45,17 +56,49 @@ final class LocationService: NSObject {
         manager.requestAlwaysAuthorization()
     }
 
-    func start() {
+    /// Starts monitoring. `resting` restores a rest from before a relaunch, so GPS stays off.
+    func start(resting: Bool = false) {
         isRunning = true
+        updateMonitoring()
+        startGeofenceEvents()
+        if resting {
+            isResting = true
+        } else {
+            beginMoving()
+        }
+    }
+
+    /// GPS on: the continuous path, kept alive in the background.
+    func beginMoving() {
+        guard isRunning else { return }
+        isResting = false
         if backgroundSession == nil {
             backgroundSession = CLBackgroundActivitySession()
         }
-        startLiveUpdates()
-        updateMonitoring()
+        if liveTask == nil { startLiveUpdates() }
+        Task { await monitor?.remove(Self.restCondition) }
+    }
+
+    /// GPS off until the user leaves a geofence of `radius` around `center`.
+    func rest(at center: GeoPoint, radius: Double) {
+        guard isRunning else { return }
+        isResting = true
+        pauseLiveUpdates()
+        let condition = CLMonitor.CircularGeographicCondition(
+            center: CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude), radius: radius)
+        Task {
+            let monitor = await geofenceMonitor()
+            // Replaces the previous spot, if any.
+            await monitor.add(condition, identifier: Self.restCondition, assuming: .satisfied)
+        }
     }
 
     func stop() {
         isRunning = false
+        isResting = false
+        monitorTask?.cancel()
+        monitorTask = nil
+        Task { await monitor?.remove(Self.restCondition) }
         liveTask?.cancel()
         liveTask = nil
         backgroundSession?.invalidate()
@@ -77,7 +120,7 @@ final class LocationService: NSObject {
     func setMode(_ newMode: Mode) {
         guard newMode != mode else { return }
         mode = newMode
-        if isRunning { startLiveUpdates() }
+        if isRunning, !isResting { startLiveUpdates() }
     }
 
     private func startLiveUpdates() {
@@ -97,6 +140,32 @@ final class LocationService: NSObject {
                 }
             } catch {
                 // The sequence only ends with an error on cancellation; nothing to recover.
+            }
+        }
+    }
+
+    private func geofenceMonitor() async -> CLMonitor {
+        if let monitor { return monitor }
+        let created = await CLMonitor("mist")
+        monitor = created
+        return created
+    }
+
+    /// Listens for geofence events. The monitor keeps its conditions across launches, so a
+    /// relaunch for an exit delivers the event here once this starts.
+    private func startGeofenceEvents() {
+        guard monitorTask == nil else { return }
+        monitorTask = Task { [weak self] in
+            guard let monitor = await self?.geofenceMonitor() else { return }
+            do {
+                for try await event in await monitor.events {
+                    guard let self, !Task.isCancelled else { return }
+                    if event.identifier == Self.restCondition, event.state == .unsatisfied, self.isResting {
+                        self.onLeftRestArea?()
+                    }
+                }
+            } catch {
+                // Ends only on cancellation.
             }
         }
     }
