@@ -1,0 +1,10 @@
+# Local secrets
+Config/Secrets.xcconfig
+
+# Xcode per-user state
+xcuserdata/
+DerivedData/
+*.xcresult
+
+# macOS
+.DS_Store

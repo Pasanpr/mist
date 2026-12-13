@@ -1,8 +1,8 @@
 {
   "default-configuration": "Release",
   "configurations": [
-    "Debug",
-    "Release",
+    { "name": "Debug", "file": "Config/Base.xcconfig" },
+    { "name": "Release", "file": "Config/Base.xcconfig" },
   ],
   "localizations": {
     "development": "en",
@@ -10,8 +10,25 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/mapbox/mapbox-maps-ios.git",
+      "version": {
+        "up-to-next-major-version": "11.0.0",
+      },
+    },
+  ],
   "files": [
-    { "kind": "folder", "path": "Config" },
+    {
+      "kind": "group",
+      "path": "Config",
+      "children": [
+        { "path": "Base.xcconfig" },
+        { "path": "Info.plist" },
+        { "path": "Secrets.example.xcconfig" },
+      ],
+    },
     { "kind": "folder", "path": "mist", "target-membership": [ "mist" ] },
     {
       "kind": "group",
@@ -22,6 +39,7 @@
       ],
     },
     { "kind": "folder", "path": "mistTests", "target-membership": [ "mistTests" ] },
+    { "kind": "group", "name": "Frameworks" },
   ],
   "targets": [
     {
@@ -34,15 +52,22 @@
         "frameworks",
         "resources",
       ],
+      "package-product-members": [
+        {
+          "package": "mapbox-maps-ios",
+          "product-name": "MapboxMaps",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
       "build-settings": {
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
-        "DEVELOPMENT_TEAM": "GCVMC536K4",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_PREVIEWS": "YES",
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Config/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Mist",
         "INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription": "Mist clears the fog wherever you go, even with the app closed. Your location stays on this device.",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Mist uses your location to clear the fog of war as you explore. Your location stays on this device.",
         "INFOPLIST_KEY_NSMotionUsageDescription": "Mist uses motion data to tell walking from driving, so places you explore on foot stay clear longer.",
@@ -89,7 +114,6 @@
         "BUNDLE_LOADER": "$(TEST_HOST)",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
-        "DEVELOPMENT_TEAM": "GCVMC536K4",
         "GENERATE_INFOPLIST_FILE": "YES",
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.pasanpremaratnepersonalteam.mistTests",
@@ -141,6 +165,7 @@
     "DEAD_CODE_STRIPPING": "YES",
     "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
     "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
+    "DEVELOPMENT_TEAM": "GCVMC536K4",
     "DRIVERKIT_DEPLOYMENT_TARGET": "27.2",
     "ENABLE_NS_ASSERTIONS[config=Release]": "NO",
     "ENABLE_STRICT_OBJC_MSGSEND": "YES",
@@ -176,6 +201,6 @@
     "WATCHOS_DEPLOYMENT_TARGET": "27.2",
     "XROS_DEPLOYMENT_TARGET": "27.2",
   },
-  "last-upgrade": "27.0",
+  "last-upgrade": "27.2",
   "last-swift-update": "27.0",
 }

@@ -3,7 +3,9 @@
 > Real-world fog of war. The map starts shrouded; moving through the world clears it.
 > Your neighbourhood is a garden you tend; the wider world is where you leave footprints.
 
-Status: draft v0.1 (2026-12-13). Nothing here is built yet; this is the plan to react to.
+Status: v0.2 (2026-12-13). M0–M3 are built; the rest is the plan.
+
+**Name:** Mist is the internal code name. The working product name is **Haunts** (haunts.city), since the app is about the places you keep going back to as much as new ones. No trademarks were found in a US search; domains aren't registered yet.
 
 ---
 
@@ -213,10 +215,22 @@ Each changed chunk is written once per batch, and the renderer is told which til
 
 SwiftUI's iOS 17 `Map` doesn't support custom tile overlays, so the map view is an **`MKMapView` wrapped in `UIViewRepresentable`**.
 
-**v1: `MKTileOverlay` subclass (`FogTileOverlay`)**
-- For each requested tile `(z, x, y)`, load the chunks it covers, compute clarity per cell (or per block of cells at low zoom), draw an alpha mask, blur it for soft edges, and composite it over a fog texture.
-- **Level of detail:** below about zoom 13 a tile covers too many cells to compute on the fly. A background job keeps a lower-resolution pyramid of clarity values (each level is the average of 2×2 blocks from the level below, like mipmaps), updated whenever chunks change.
-- Rendered tiles are cached in memory and on disk, and invalidated when a chunk changes or the day rolls over (decay moves forward daily).
+**v1 (built in M3):** `FogTileRenderer` turns stored cells into 512 px tile images, independent of the map SDK:
+- Paint a grayscale clarity mask (one square per revealed cell, gray = hazing over), with a margin of neighbouring cells.
+- Gaussian-blur it (≈0.6 cell, 1.5–28 px) so cell edges and diagonal stair-steps melt into soft shapes, then use it to cut a fog layer. Core Image runs with color management off, because the mask holds clarity values, not colors.
+- `FogTileOverlay` (`MKTileOverlay`) serves the tiles to an `MKMapView` (muted style, points of interest hidden, fog above labels).
+- **MapKit quirk:** `MKTileOverlayRenderer.reloadData()` drops tiles but never re-requests them from a custom `loadTile`. When the fog changes, `FogMapView` adds a new overlay and removes the old one 0.6 s later.
+- **Level of detail:** for now each tile scans the stored chunks in range, which is fine for a few hundred thousand cells. Build the downsampled pyramid when profiling says so.
+
+**Cloud shading (built):** the fog isn't a flat tint. `FogTileRenderer` shades each pixel from the blurred mask plus `CloudNoise`, a tileable fractal noise sampled in world pixel coordinates (two layers with unrelated periods, so it lines up across tiles and doesn't visibly repeat):
+- Density and light/shade follow the noise, so the fog reads as cloud.
+- Edges and haze break up along the noise into wisps (`wispiness`), with a brighter rim.
+- The fog casts a faint shadow south-east onto cleared ground (`shadowOpacity`), so it seems to float above the map.
+
+**Mapbox trial (built, behind a debug switch):** `MapboxFogMapView` shows the same fog tiles on Mapbox Maps v11 through a `CustomRasterSource`, above the Standard style. `MapLook` holds trial looks (Standard style colours, light preset and font, each with its own fog colour); switching looks reloads the style. The access token comes from the git-ignored `Config/Secrets.xcconfig` via `MBXAccessToken`.
+- The **Toy** look tilts the camera and turns on 3D buildings, trees and landmarks. To stop them sticking up through the fog, `FogOutline` traces the cleared cells into polygons and a Mapbox `ClipLayer` removes 3D content everywhere except cleared areas, refreshed when the map comes to rest.
+- The map stays north-up with a fixed tilt per look; rotate and tilt gestures are off.
+- The Apple map (`FogMapView`) is kept for comparison until a look is chosen.
 
 **Later: Metal fog layer**, kept behind a `FogRenderer` protocol. If the art direction wants animated, drifting, volumetric fog, a Metal layer synced to the map camera can replace the tile overlay without touching the data layer.
 
@@ -304,7 +318,8 @@ mistTests/        Core/ is tested here (grid, decay, reveal, trust)
 ## 14. Permissions, privacy and App Store
 
 - Info.plist: `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription`, `NSMotionUsageDescription`, `UIBackgroundModes = [location]`.
-- **Ask in steps:** request When-In-Use permission at onboarding; ask for Always only after the user has seen fog clear and understands why it's needed. App Review (guideline 2.5.4) checks that background location is justified, and this flow makes the case.
+- **Tracking is always on.** There's no switch to forget (the main failure of similar apps). `Tracker.start()` runs at every launch, including background relaunches. On first open the app asks for When-In-Use, then immediately for Always; if the user ends up without Always, or turns off Precise Location, a banner explains what's missing and links to Settings (the system prompts can't be shown twice).
+- App Review (guideline 2.5.4) checks that background location is justified. Onboarding (M6) should explain why before the first prompt, which also raises the Always acceptance rate.
 - Add a privacy manifest (`PrivacyInfo.xcprivacy`) and accurate App Store privacy labels. Location is collected but not linked to the user's identity and not used for tracking, as long as nothing leaves the device.
 - Add a "Delete all my data" option in Settings.
 
@@ -328,11 +343,13 @@ mistTests/        Core/ is tested here (grid, decay, reveal, trust)
 | M0 | Project setup | §15 done; app builds on iOS 17 |
 | M1 ✅ | Core logic | Grid, CellState encoding, DecayModel and RevealEngine with unit tests; feeding a fake GPX track produces the expected cells |
 | M2 ✅ (battery not yet measured) | Tracking | Foreground and background tracking with motion classification; debug map draws raw cells; battery measured |
-| M3 | Fog | `FogTileOverlay` with soft edges, gradual haze and LOD; time-travel debug slider |
+| M3 ✅ | Fog | `FogTileOverlay` with soft edges, gradual haze and LOD; time-travel debug slider |
 | M4 | Home | Manual and detected home, confirmation flow, decay relative to home, moving house |
 | M5 | Journal | Basic stats: area, countries/cities with visit counts, new cells per day |
 | M6 | Ship-ready | Onboarding, permissions flow, privacy manifest, data deletion, TestFlight |
-| Later | | GPX / Google Takeout import, badges, widgets, Watch, CloudKit sync, art direction pass, Metal fog, social, quests and sponsors, street stats |
+| M4.5 | Settings | Units, home, privacy zones, pause, battery-saver mode, delete all data |
+| M5.5 | Import | One pipeline for Apple Health workout routes, photo locations and GPX (later Google Timeline). Imported areas get a lower trust tier: they clear your map but don't count toward competitive or sponsored rewards. Photos: own camera photos only, a small circle per photo, photo date as visit date |
+| Later | | Badges, notifications ("your old haunt is fading"), widgets, Watch, iCloud backup, art direction pass, cloud drift, Metal fog, social, quests and sponsors, street stats |
 
 ---
 
@@ -343,3 +360,16 @@ mistTests/        Core/ is tested here (grid, decay, reveal, trust)
 3. Opt-in timeline: should users be able to keep full timestamped tracks for replay? (Privacy tradeoff; off by default.)
 4. Should GPX / Google Takeout import come earlier (M5/M6)? It makes day one much better.
 5. Should fog decay daily or continuously? (Daily keeps tile caching simple.)
+6. Which map look ships, and do we keep the Apple map at all?
+
+---
+
+## 18. Backend and social (later)
+
+Nothing here is built; these are the decisions so far, so local work doesn't paint us into a corner.
+
+- **No account needed to explore.** Accounts only unlock social features. Sign in with Apple is the main login (App Store rules require an equally private option if other logins are offered, and in-app account deletion).
+- **Raw location never leaves the device.** The server only gets what social features need: totals, badges, cities visited, maybe a coarse blurred footprint. Home areas are always hidden from others.
+- **Backup first, social later.** iCloud (CloudKit) private database for backup and sync needs no account of our own. Social features (friends, leaderboards, sponsored campaigns) need a real backend; Supabase (Postgres, with location queries) plus Sign in with Apple is the likely start.
+- **Anti-cheat that matters runs on the server**: trust tiers from §10, App Attest, and proof at the venue for anything with real value.
+- The data model is ready: stable cell and chunk IDs, visit dates and a trust byte on every cell.

@@ -3,6 +3,9 @@
 <plist version="1.0">
 <dict>
 	<!-- Merged with the generated Info.plist. Keys Xcode can't generate from build settings go here. -->
+	<!-- Mapbox public token, from the MAPBOX_ACCESS_TOKEN build setting (Config/Secrets.xcconfig). -->
+	<key>MBXAccessToken</key>
+	<string>$(MAPBOX_ACCESS_TOKEN)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

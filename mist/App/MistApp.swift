@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        tracker.resumeIfNeeded()
+        tracker.start()
         return true
     }
 }

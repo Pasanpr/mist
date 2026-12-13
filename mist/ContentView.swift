@@ -5,9 +5,13 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        DebugMapView()
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { tracker.flush() }
+        ExploreView()
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active {
+                    tracker.requestPermissionsIfNeeded()
+                } else {
+                    tracker.flush()
+                }
             }
     }
 }

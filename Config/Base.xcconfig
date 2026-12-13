@@ -1,0 +1,2 @@
+// Shared build settings. Secrets live in Secrets.xcconfig, which is git-ignored.
+#include? "Secrets.xcconfig"

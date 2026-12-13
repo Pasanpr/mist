@@ -53,6 +53,12 @@ actor FogStore {
         ids.compactMap { chunk($0) }
     }
 
+    /// Stored chunks within a chunk-coordinate range (for rendering one map tile).
+    func chunks(x: ClosedRange<UInt32>, y: ClosedRange<UInt32>) -> [FogChunk] {
+        let ids = storedIDs.filter { x.contains($0.x) && y.contains($0.y) }
+        return chunks(ids)
+    }
+
     /// Total revealed cells. Loads every chunk, so it's for debugging and stats, not per-frame use.
     func cellCount() -> Int {
         storedIDs.reduce(0) { $0 + (chunk($1)?.cells.count ?? 0) }

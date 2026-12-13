@@ -5,13 +5,14 @@ import os
 
 /// Connects location and motion to the fog store: samples → `SampleProcessor` → `FogStore`.
 ///
-/// Tracking is a persisted user choice. When it's on, it resumes on every launch, including
-/// background relaunches by visit or significant-change monitoring.
+/// Tracking is always on: there's nothing to remember to switch on. It starts on every launch,
+/// including background relaunches by visit or significant-change monitoring, and pauses on its own
+/// while the user is stationary. The first time the app is opened it asks for location
+/// permission, then for Always, which background tracking needs.
 @Observable
 final class Tracker {
     // MARK: Observable state (also drives the debug panel)
 
-    private(set) var isTracking: Bool
     private(set) var authorization: CLAuthorizationStatus
     private(set) var hasFullAccuracy: Bool
     private(set) var motionAuthorization: CMAuthorizationStatus
@@ -30,7 +31,8 @@ final class Tracker {
 
     // MARK: Private
 
-    private static let trackingEnabledKey = "trackingEnabled"
+    /// The Always prompt can only be shown once; after that the user has to use Settings.
+    private static let askedForAlwaysKey = "askedForAlwaysLocation"
     /// Pending segments are saved at least this often while moving.
     private static let flushInterval: TimeInterval = 20
 
@@ -45,7 +47,6 @@ final class Tracker {
     init(config: MistConfig = .standard) {
         self.config = config
         processor = SampleProcessor(config: config)
-        isTracking = UserDefaults.standard.bool(forKey: Tracker.trackingEnabledKey)
         authorization = location.authorizationStatus
         hasFullAccuracy = location.hasFullAccuracy
         motionAuthorization = motion.authorizationStatus
@@ -65,36 +66,36 @@ final class Tracker {
             // Updates pause while stationary, so save the tail of the path now rather than later.
             if stationary { self.flush() }
         }
-        location.onAuthorizationChange = { [weak self] in self?.refreshPermissions() }
+        location.onAuthorizationChange = { [weak self] in self?.authorizationChanged() }
         motion.onChange = { [weak self] in self?.refreshPermissions() }
     }
 
     // MARK: Control
 
-    /// Called at launch: picks tracking back up if the user left it on.
-    func resumeIfNeeded() {
-        if isTracking { beginTracking() }
+    /// Whether location access is enough to track in the background.
+    var canTrackInBackground: Bool { authorization == .authorizedAlways }
+    /// Whether location access has been refused, so nothing is tracked at all.
+    var isLocationDenied: Bool { authorization == .denied || authorization == .restricted }
+
+    /// Called at every launch. Starts tracking (it waits for permission if there isn't any yet).
+    func start() {
+        location.start()
+        motion.start()
+        refreshPermissions()
     }
 
-    func startTracking() {
-        isTracking = true
-        UserDefaults.standard.set(true, forKey: Tracker.trackingEnabledKey)
-        if authorization == .notDetermined {
+    /// Asks for whatever location permission is still missing. Call when the app is on screen:
+    /// the prompts can't appear while it's in the background.
+    func requestPermissionsIfNeeded() {
+        switch authorization {
+        case .notDetermined:
             location.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse where !UserDefaults.standard.bool(forKey: Tracker.askedForAlwaysKey):
+            UserDefaults.standard.set(true, forKey: Tracker.askedForAlwaysKey)
+            location.requestAlwaysAuthorization()
+        default:
+            break
         }
-        beginTracking()
-    }
-
-    func stopTracking() {
-        flush()
-        location.stop()
-        motion.stop()
-        isTracking = false
-        UserDefaults.standard.set(false, forKey: Tracker.trackingEnabledKey)
-    }
-
-    func requestAlwaysAuthorization() {
-        location.requestAlwaysAuthorization()
     }
 
     /// Saves everything gathered so far. Call when the app moves to the background.
@@ -135,10 +136,15 @@ final class Tracker {
 
     // MARK: Handling input
 
-    private func beginTracking() {
-        location.start()
-        motion.start()
+    private func authorizationChanged() {
+        let wasAuthorized = authorization == .authorizedAlways || authorization == .authorizedWhenInUse
         refreshPermissions()
+        let isAuthorized = authorization == .authorizedAlways || authorization == .authorizedWhenInUse
+        if isAuthorized && !wasAuthorized {
+            // Restart live updates now that they're allowed, then go straight on to asking for Always.
+            location.start()
+            requestPermissionsIfNeeded()
+        }
     }
 
     private func handle(_ sample: LocationSample) {
