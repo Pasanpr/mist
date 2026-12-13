@@ -16,41 +16,47 @@ struct ExploreView: View {
     @State private var showingSettings = false
 
     var body: some View {
-        Group {
-            if let store = tracker.store {
-                Group {
-                    switch mapProvider {
-                    case .apple:
-                        FogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion, follow: follow)
-                    case .mapbox:
-                        MapboxFogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion,
-                                         look: mapLook, follow: follow)
+        NavigationStack {
+            // Stable container, so the modifiers below aren't re-created when the branch changes.
+            ZStack {
+                if let store = tracker.store {
+                    Group {
+                        switch mapProvider {
+                        case .apple:
+                            FogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion, follow: follow)
+                        case .mapbox:
+                            MapboxFogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion,
+                                             look: mapLook, follow: follow)
+                        }
+                    }
+                    // The map is a backdrop and reaches every edge; controls stay in the safe area.
+                    .ignoresSafeArea()
+                } else {
+                    ContentUnavailableView("Fog storage unavailable", systemImage: "exclamationmark.triangle",
+                                           description: Text(tracker.lastError ?? ""))
+                }
+            }
+            // Map controls live in the toolbar with its default placement. The system puts the bar
+            // at the top on most iPhones and moves it to the side edge on iPhone Duo, like Maps.
+            .toolbar {
+                ToolbarItemGroup {
+                    Button { follow.recenter() } label: {
+                        Label("Show my location", systemImage: follow.isFollowing ? "location.fill" : "location")
+                    }
+                    Button { showingSettings = true } label: {
+                        Label("Settings", systemImage: "gearshape")
                     }
                 }
-                // The map is a backdrop and reaches every edge; the controls below stay in the safe area.
-                .ignoresSafeArea()
-            } else {
-                ContentUnavailableView("Fog storage unavailable", systemImage: "exclamationmark.triangle",
-                                       description: Text(tracker.lastError ?? ""))
             }
-        }
-        .sheet(isPresented: $showingSettings) { SettingsView() }
-        .safeAreaInset(edge: .top, alignment: .trailing) {
-            if tracker.store != nil {
-                MapControlButton(systemImage: "gearshape.fill", label: "Settings") { showingSettings = true }
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing)
-                    // A designed gap: on screens with no top inset the button would touch the edge.
-                    .padding(.top, 8)
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .trailing, spacing: 12) {
-                RecenterButton(follow: follow)
-                    .padding(.trailing)
-                LocationPermissionBanner()
-                HomeSuggestionCard(home: tracker.home)
-                DebugPanel(timeTravelDays: $timeTravelDays, mapProvider: $mapProvider, mapLook: $mapLook)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingSettings) { SettingsView() }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 12) {
+                    LocationPermissionBanner()
+                    HomeSuggestionCard(home: tracker.home)
+                    DebugPanel(timeTravelDays: $timeTravelDays, mapProvider: $mapProvider, mapLook: $mapLook)
+                }
             }
         }
     }
