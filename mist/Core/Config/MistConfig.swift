@@ -1,0 +1,55 @@
+import Foundation
+
+/// Every tuning value in one place (ARCHITECTURE.md §12). All numbers are starting points to tune by feel.
+nonisolated struct MistConfig: Sendable {
+    // MARK: Decay
+
+    /// How long a single visit keeps a cell clear before distance and repeat adjustments, in days.
+    var baseDurationDays = TierValues<Double>(transit: 180, cycle: 365, foot: 730, dwell: 1_095)
+
+    /// Distance-from-home multiplier control points; values are interpolated linearly between stops
+    /// so there's no visible edge at a band boundary.
+    var distanceStops: [DistanceStop] = [
+        DistanceStop(meters: 0, multiplier: 0.5),
+        DistanceStop(meters: 1_500, multiplier: 0.5),
+        DistanceStop(meters: 3_000, multiplier: 1),
+        DistanceStop(meters: 20_000, multiplier: 1),
+        DistanceStop(meters: 40_000, multiplier: 3),
+    ]
+
+    /// Beyond this distance from home, revealed cells never fog over again.
+    var neverDecayBeyondMeters: Double = 300_000
+
+    /// `repeatBonus(n) = min(cap, 1 + slope × log2(n))`
+    var repeatBonusSlope = 0.35
+    var repeatBonusCap = 3.0
+
+    /// Fraction of a cell's duration it stays fully clear before starting to haze over.
+    var holdFraction = 0.6
+
+    // MARK: Reveal
+
+    /// How far you "see" around your path, in meters.
+    var sightRadiusMeters = TierValues<Double>(transit: 15, cycle: 30, foot: 40, dwell: 50)
+
+    /// Consecutive points further apart than this aren't joined by a line (a GPS gap, not a path).
+    var maxGapMeters = TierValues<Double>(transit: 2_000, cycle: 500, foot: 250, dwell: 0)
+
+    /// Touches of a cell closer together than this count as one visit.
+    var visitDebounce: TimeInterval = 3 * 60 * 60
+
+    // MARK: Location filtering (used from M2)
+
+    /// Samples with worse horizontal accuracy are dropped, in meters.
+    var maxAccuracyMeters: Double = 50
+
+    /// Above this speed we assume a flight and reveal nothing, in meters per second (150 km/h).
+    var flightSpeedCutoff: Double = 150 / 3.6
+
+    static let standard = MistConfig()
+}
+
+nonisolated struct DistanceStop: Sendable, Equatable {
+    var meters: Double
+    var multiplier: Double
+}
