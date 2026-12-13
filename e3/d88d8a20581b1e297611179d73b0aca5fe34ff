@@ -1,0 +1,72 @@
+mistTests/Core/GridTests.swift
+  s_4b74f7965f2a8e::t_672ff680848564 1-115
+docs/ARCHITECTURE.md
+  s_4b74f7965f2a8e::t_ebd5d72fa9b8b4 313,315-320
+  s_4b74f7965f2a8e::t_afbf36b32429df 1-83,85-203,206-312,314,321-328,330-345
+  s_4b74f7965f2a8e::t_9a311457c15e42 84
+  s_4b74f7965f2a8e::t_1b9379f14c0745 204-205,329
+mistTests/Core/FogStorageTests.swift
+  s_4b74f7965f2a8e::t_6a7bd09cb5e3e7 1-151
+mist/Core/Grid/CellID.swift
+  s_4b74f7965f2a8e::t_4322d71103a968 1-102
+mist/Core/Fog/FogCalendar.swift
+  s_4b74f7965f2a8e::t_c5732bf111ec73 1-32
+mistTests/SmokeTests.swift
+  s_4b74f7965f2a8e::t_2106f736a7fd32 1-9
+mist/MistApp.swift
+  s_4b74f7965f2a8e::t_4d7cf38b54cc5a 1-9
+mist.xcodeproj/project.xcproj
+  s_4b74f7965f2a8e::t_afcdcba2c8f68f 14,45
+  s_4b74f7965f2a8e::t_8936c93402e72d 21,24,46-48,62,67-68,73-105,163
+mist/Core/Fog/DecayModel.swift
+  s_4b74f7965f2a8e::t_4b564a7d27d837 1-92
+mist/Core/Grid/Rasterizer.swift
+  s_4b74f7965f2a8e::t_a0bd37085cbb29 1-86
+mist/Core/Config/MistConfig.swift
+  s_4b74f7965f2a8e::t_2c706de3a6d95b 1-55
+mist/Core/Fog/RevealEngine.swift
+  s_4b74f7965f2a8e::t_8716a86bd8f4f8 1-64
+mistTests/Core/DecayModelTests.swift
+  s_4b74f7965f2a8e::t_70f1911c9ceaee 1-103
+mist/Core/Grid/GeoPoint.swift
+  s_4b74f7965f2a8e::t_7120e40f4b4fee 1-28
+mist/Core/Fog/FogChunk.swift
+  s_4b74f7965f2a8e::t_b66a93a4c00efe 1-121
+Config/Info.plist
+  s_4b74f7965f2a8e::t_afcdcba2c8f68f 1-11
+mist/Core/Grid/Mercator.swift
+  s_4b74f7965f2a8e::t_4a5ad2e7ddca02 1-38
+mist/Core/Fog/FogMap.swift
+  s_4b74f7965f2a8e::t_776c89213b53a7 1-33
+mist/Core/Import/GPXParser.swift
+  s_4b74f7965f2a8e::t_03878924c73f36 1-93
+mist/ContentView.swift
+  s_4b74f7965f2a8e::t_ea32096b6065fd 5-6
+mistTests/Core/TestSupport.swift
+  s_4b74f7965f2a8e::t_e5fef8feabe4c3 1-3,5-44
+  s_4b74f7965f2a8e::t_8c70f6830a6f37 4
+mistTests/Core/RevealEngineTests.swift
+  s_4b74f7965f2a8e::t_3d4fa1b39afb52 1-167
+mist/Core/Fog/CellState.swift
+  s_4b74f7965f2a8e::t_ea35e8fcdf7ec9 1-46
+mist/Core/Fog/Tier.swift
+  s_4b74f7965f2a8e::t_39464922a7451e 1-50
+mist.xcodeproj/xcuserdata/pasanpremaratne.xcuserdatad/xcschemes/xcschememanagement.plist
+  s_4b74f7965f2a8e::t_9a885d997f86a0 12-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e3d88d8a20581b1e297611179d73b0aca5fe34ff",
+  "prompts": {},
+  "sessions": {
+    "s_4b74f7965f2a8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33705451-1dea-426e-adde-e350cdec72dd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pasan Premaratne <pasan@premaratne.me>"
+    }
+  }
+}
