@@ -20,17 +20,27 @@ struct RecenterButton: View {
     let follow: MapFollow
 
     var body: some View {
-        Button {
-            follow.recenter()
-        } label: {
-            Image(systemName: follow.isFollowing ? "location.fill" : "location")
+        MapControlButton(systemImage: follow.isFollowing ? "location.fill" : "location",
+                         label: "Show my location") { follow.recenter() }
+            .foregroundStyle(.tint)
+    }
+}
+
+/// A round button floating over the map. All map controls share it so they line up.
+struct MapControlButton: View {
+    let systemImage: String
+    let label: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
                 .font(.title3.weight(.medium))
                 .frame(width: 48, height: 48)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.tint)
         .background(.regularMaterial, in: Circle())
         .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
-        .accessibilityLabel("Show my location")
+        .accessibilityLabel(Text(label))
     }
 }

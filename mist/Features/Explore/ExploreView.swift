@@ -27,27 +27,23 @@ struct ExploreView: View {
                                          look: mapLook, follow: follow)
                     }
                 }
+                // The map is a backdrop and reaches every edge; the controls below stay in the safe area.
                 .ignoresSafeArea()
-                .overlay(alignment: .topTrailing) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.title3)
-                            .frame(width: 44, height: 44)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing)
-                    .accessibilityLabel("Settings")
-                }
             } else {
                 ContentUnavailableView("Fog storage unavailable", systemImage: "exclamationmark.triangle",
                                        description: Text(tracker.lastError ?? ""))
             }
         }
         .sheet(isPresented: $showingSettings) { SettingsView() }
+        .safeAreaInset(edge: .top, alignment: .trailing) {
+            if tracker.store != nil {
+                MapControlButton(systemImage: "gearshape.fill", label: "Settings") { showingSettings = true }
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing)
+                    // A designed gap: on screens with no top inset the button would touch the edge.
+                    .padding(.top, 8)
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .trailing, spacing: 12) {
                 RecenterButton(follow: follow)
