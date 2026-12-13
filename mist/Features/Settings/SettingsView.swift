@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @AppStorage(UnitSystem.storageKey) private var units = UnitSystem.regionDefault
+    @AppStorage(MapProvider.storageKey) private var mapProvider = MapProvider.mapbox
+    @AppStorage(MapLook.storageKey) private var mapLook = MapLook.dusk
     @State private var choosingHome = false
     @State private var confirmingErase = false
 
@@ -16,6 +18,16 @@ struct SettingsView: View {
             Form {
                 locationSection
                 homeSection
+                Section("Map") {
+                    if mapProvider == .mapbox {
+                        Picker("Style", selection: $mapLook) {
+                            ForEach(MapLook.allCases) { Text($0.name).tag($0) }
+                        }
+                    }
+                    Picker("Map", selection: $mapProvider) {
+                        ForEach(MapProvider.allCases) { Text($0.name).tag($0) }
+                    }
+                }
                 Section("Units") {
                     Picker("Distances", selection: $units) {
                         ForEach(UnitSystem.allCases) { Text($0.name).tag($0) }

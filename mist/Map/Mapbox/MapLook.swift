@@ -4,6 +4,8 @@ import UIKit
 /// Trial looks for the Mapbox base map, each paired with a fog colour that suits it.
 /// Every look sets the same keys, so switching never leaves a setting from the previous look behind.
 enum MapLook: String, CaseIterable, Identifiable {
+    static let storageKey = "mapLook"
+
     case dusk, ink, parchment, blueprint, moss, toyTown
 
     var id: Self { self }

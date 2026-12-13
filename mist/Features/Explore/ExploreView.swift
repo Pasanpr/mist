@@ -1,17 +1,13 @@
 import CoreLocation
-import CoreMotion
 import SwiftUI
 
-/// The main screen for now: the fogged map, a recenter button, a banner if location permission
-/// needs fixing, and a collapsible debug panel for tracking status and previewing decay.
+/// The main screen: the fogged map, map controls in the toolbar, and cards for a recording,
+/// location permission that needs fixing, and a suggested home.
 struct ExploreView: View {
     @Environment(Tracker.self) private var tracker
-    /// Days added to "today" to preview how the fog returns (debug).
-    @State private var timeTravelDays = 0.0
-    /// Which map SDK draws the base map (trial, debug).
-    @AppStorage("mapProvider") private var mapProvider = MapProvider.mapbox
-    /// Trial look for the Mapbox map (debug).
-    @AppStorage("mapLook") private var mapLook = MapLook.dusk
+    /// Chosen in Settings.
+    @AppStorage(MapProvider.storageKey) private var mapProvider = MapProvider.mapbox
+    @AppStorage(MapLook.storageKey) private var mapLook = MapLook.dusk
     @State private var follow = MapFollow()
     @State private var showingSettings = false
 
@@ -66,7 +62,6 @@ struct ExploreView: View {
                     RecordingCard()
                     LocationPermissionBanner()
                     HomeSuggestionCard(home: tracker.home)
-                    DebugPanel(timeTravelDays: $timeTravelDays, mapProvider: $mapProvider, mapLook: $mapLook)
                 }
             }
         }
@@ -74,99 +69,12 @@ struct ExploreView: View {
 
     private var clarity: FogClarity {
         // Whole days, so the fog only re-renders when the day changes.
-        let today = FogCalendar.dayValue(for: Date()).rounded(.down) + timeTravelDays
+        let today = FogCalendar.dayValue(for: Date()).rounded(.down)
         return FogClarity(model: DecayModel(config: tracker.config), today: today,
                           home: tracker.home.home?.coordinate)
     }
 }
 
-private struct DebugPanel: View {
-    @Environment(Tracker.self) private var tracker
-    @Binding var timeTravelDays: Double
-    @Binding var mapProvider: MapProvider
-    @Binding var mapLook: MapLook
-    @State private var expanded = false
-    @State private var confirmingErase = false
-    @AppStorage(UnitSystem.storageKey) private var units = UnitSystem.regionDefault
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button {
-                    withAnimation(.snappy) { expanded.toggle() }
-                } label: {
-                    Label("Debug", systemImage: expanded ? "chevron.down" : "chevron.up")
-                        .font(.headline)
-                }
-                .buttonStyle(.plain)
-                Spacer()
-            }
-
-            if timeTravelDays > 0 || expanded {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(timeTravelDays == 0 ? "Time travel: today" : "Time travel: \(Int(timeTravelDays)) days from now")
-                        .font(.caption.monospacedDigit())
-                    Slider(value: $timeTravelDays, in: 0...1_500, step: 15)
-                }
-            }
-
-            if mapProvider == .mapbox {
-                // Always visible while trialling looks, so they're quick to flip through on a walk.
-                Picker("Look", selection: $mapLook) {
-                    ForEach(MapLook.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            if expanded {
-                Picker("Map", selection: $mapProvider) {
-                    Text("Mapbox").tag(MapProvider.mapbox)
-                    Text("Apple").tag(MapProvider.apple)
-                }
-                .pickerStyle(.segmented)
-
-                Group {
-                    Text("Location: \(tracker.authorization.label)\(tracker.hasFullAccuracy ? "" : " (approximate only!)")")
-                    Text("Motion: \(tracker.motionAuthorization.label)")
-                    Text("Tracking: \(String(describing: tracker.activity))")
-                    Text("Mode: \(tracker.currentTier.map { "\($0)" } ?? "–")\(tracker.isStationary ? ", stationary" : "")")
-                    if let sample = tracker.lastSample {
-                        Text("Last fix: ±\(Int(sample.horizontalAccuracy)) m, \(speedText(sample.speed)), \(sample.timestamp.formatted(date: .omitted, time: .standard))\(sample.isSimulated ? ", simulated" : "")")
-                    }
-                    Text("Samples: \(tracker.acceptedSamples) used, \(tracker.rejectedSamples) dropped")
-                    Text("Cells touched this session: \(tracker.cellsTouchedThisSession)")
-                }
-                .font(.caption.monospacedDigit())
-
-                HStack {
-                    Spacer()
-                    Button("Rest now") { tracker.rest() }
-                        .disabled(tracker.activity != .moving)
-                    Button("Erase all", role: .destructive) { confirmingErase = true }
-                }
-                .font(.caption)
-                .buttonStyle(.bordered)
-            }
-
-            if let error = tracker.lastError {
-                Text(error).font(.caption).foregroundStyle(.red)
-            }
-        }
-        .padding()
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal)
-        .confirmationDialog("Erase every revealed cell?", isPresented: $confirmingErase, titleVisibility: .visible) {
-            Button("Erase all", role: .destructive) { Task { await tracker.eraseAll() } }
-        }
-    }
-
-    private func speedText(_ speed: Double) -> String {
-        speed < 0 ? "speed ?" : units.format(metersPerSecond: speed)
-    }
-}
-
-/// Shown only when location permission stops Mist from tracking everywhere. The system prompts
-/// can't be shown again once answered, so this sends the user to Settings.
 private struct LocationPermissionBanner: View {
     @Environment(Tracker.self) private var tracker
     @Environment(\.openURL) private var openURL
@@ -203,31 +111,18 @@ private struct LocationPermissionBanner: View {
     }
 }
 
-private extension CLAuthorizationStatus {
-    var label: String {
+/// Which map SDK draws the base map.
+enum MapProvider: String, CaseIterable, Identifiable {
+    case mapbox, apple
+
+    static let storageKey = "mapProvider"
+
+    var id: Self { self }
+
+    var name: String {
         switch self {
-        case .notDetermined: "not asked"
-        case .restricted: "restricted"
-        case .denied: "denied"
-        case .authorizedAlways: "always"
-        case .authorizedWhenInUse: "while using"
-        @unknown default: "unknown"
+        case .mapbox: "Mapbox"
+        case .apple: "Apple Maps"
         }
     }
-}
-
-private extension CMAuthorizationStatus {
-    var label: String {
-        switch self {
-        case .notDetermined: "not asked"
-        case .restricted: "restricted"
-        case .denied: "denied"
-        case .authorized: "allowed"
-        @unknown default: "unknown"
-        }
-    }
-}
-
-enum MapProvider: String {
-    case apple, mapbox
 }
