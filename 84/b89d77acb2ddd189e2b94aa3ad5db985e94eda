@@ -1,0 +1,24 @@
+mist/Features/Explore/ExploreView.swift
+  s_4b74f7965f2a8e::t_396dce112bac35 65-69
+  s_4b74f7965f2a8e::t_c42336205e8b72 71
+mist/Features/Explore/TrackingStatusView.swift
+  s_4b74f7965f2a8e::t_8af856e9d4b2e9 1-88
+mist/Features/Explore/AvoidingFold.swift
+  s_4b74f7965f2a8e::t_750d0170e9e274 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "84b89d77acb2ddd189e2b94aa3ad5db985e94eda",
+  "prompts": {},
+  "sessions": {
+    "s_4b74f7965f2a8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33705451-1dea-426e-adde-e350cdec72dd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pasan Premaratne <pasan@premaratne.me>"
+    }
+  }
+}
