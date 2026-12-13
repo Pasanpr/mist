@@ -62,7 +62,13 @@ struct ExploreView: View {
                     RecordingCard()
                     LocationPermissionBanner()
                     HomeSuggestionCard(home: tracker.home)
+                    // Bottom centre: clear of the navigation bar's touch area and of the map's
+                    // logo and attribution button in the corners.
+                    if tracker.store != nil {
+                        TrackingStatusView()
+                    }
                 }
+                .avoidingFold()
             }
         }
     }
