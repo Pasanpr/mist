@@ -1,0 +1,23 @@
+mist/Features/Explore/ExploreView.swift
+  s_4b74f7965f2a8e::t_747389f32140e3 4-5,8-10,72,114-116,118-122,124-125
+mist/Map/Mapbox/MapLook.swift
+  s_4b74f7965f2a8e::t_747389f32140e3 7-8
+mist/Features/Settings/SettingsView.swift
+  s_4b74f7965f2a8e::t_ac7ea45634b6e1 9-10,21-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a5fd6141e1d80e04e422ea7876b297389e9c8ce6",
+  "prompts": {},
+  "sessions": {
+    "s_4b74f7965f2a8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33705451-1dea-426e-adde-e350cdec72dd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pasan Premaratne <pasan@premaratne.me>"
+    }
+  }
+}
