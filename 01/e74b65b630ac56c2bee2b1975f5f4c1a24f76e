@@ -1,0 +1,31 @@
+mist/Map/Mapbox/MapLocationFeed.swift
+  s_4b74f7965f2a8e::t_e655a7c87cfc88 1-44
+mist/Map/Mapbox/MapboxFogMapView.swift
+  s_4b74f7965f2a8e::t_03712ea4991f25 13-14,22-23,39-43,71
+mist/App/Tracker.swift
+  s_4b74f7965f2a8e::t_d6d6841bfe927a 348-350
+  s_4b74f7965f2a8e::t_c6aa34c823599c 144-153
+  s_4b74f7965f2a8e::t_c316896b03bed8 132,344
+mist/Features/Explore/ExploreView.swift
+  s_4b74f7965f2a8e::t_635c397d9bd26a 8-9,24-25,28
+mist/Services/Location/LocationService.swift
+  s_4b74f7965f2a8e::t_801296fd101d9a 2,43,79,118
+mist/Map/FogMapView.swift
+  s_4b74f7965f2a8e::t_03712ea4991f25 14-15,27,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "01e74b65b630ac56c2bee2b1975f5f4c1a24f76e",
+  "prompts": {},
+  "sessions": {
+    "s_4b74f7965f2a8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33705451-1dea-426e-adde-e350cdec72dd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pasan Premaratne <pasan@premaratne.me>"
+    }
+  }
+}
