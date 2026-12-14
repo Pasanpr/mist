@@ -129,6 +129,7 @@ final class Tracker {
 
     /// Called at every launch. Starts tracking (it waits for permission if there isn't any yet).
     func start() {
+        log.info("Start: authorization \(self.authorization.rawValue), resting \(self.restSpot != nil)")
         // A relaunch while resting keeps GPS off; the geofence wakes the app when the user leaves.
         location.start(resting: restSpot != nil && recording == nil)
         motion.start()
@@ -140,6 +141,16 @@ final class Tracker {
             resume()
         }
         home.refreshSuggestion()
+        #if DEBUG
+        // The simulator never reports the user as stationary, so resting can't be tested there
+        // without this: launch with `-MistRestSoon` to rest a few seconds after the first fix.
+        if ProcessInfo.processInfo.arguments.contains("-MistRestSoon") {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                self?.rest()
+            }
+        }
+        #endif
     }
 
     var isPaused: Bool {
@@ -330,11 +341,13 @@ final class Tracker {
 
     private func authorizationChanged() {
         let wasAuthorized = authorization == .authorizedAlways || authorization == .authorizedWhenInUse
+        log.info("Authorization changed: was \(self.authorization.rawValue), now \(self.location.authorizationStatus.rawValue)")
         refreshPermissions()
         let isAuthorized = authorization == .authorizedAlways || authorization == .authorizedWhenInUse
         if isAuthorized && !wasAuthorized {
-            // Restart live updates now that they're allowed, then go straight on to asking for Always.
-            location.start()
+            // Restart now that location is allowed (still resting if that's where it left off),
+            // then go straight on to asking for Always.
+            location.start(resting: restSpot != nil && recording == nil)
             requestPermissionsIfNeeded()
         }
     }

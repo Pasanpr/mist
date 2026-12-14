@@ -11,6 +11,8 @@ struct FogMapView: UIViewRepresentable {
     /// Changes whenever new cells are saved.
     let storeVersion: Int
     let follow: MapFollow
+    /// Whether the app is in the foreground: the user-location dot only runs then.
+    let isActive: Bool
 
     /// How long the previous fog stays underneath a new one, so the swap never shows bare map.
     private static let handoverDelay: TimeInterval = 0.6
@@ -22,7 +24,7 @@ struct FogMapView: UIViewRepresentable {
     func makeUIView(context: Context) -> MKMapView {
         let mapView = MKMapView()
         mapView.delegate = context.coordinator
-        mapView.showsUserLocation = true
+        mapView.showsUserLocation = isActive
         // Points of interest draw above every overlay, so they'd poke through the fog.
         let configuration = MKStandardMapConfiguration(emphasisStyle: .muted)
         configuration.pointOfInterestFilter = .excludingAll
@@ -38,6 +40,7 @@ struct FogMapView: UIViewRepresentable {
     }
 
     func updateUIView(_ mapView: MKMapView, context: Context) {
+        if mapView.showsUserLocation != isActive { mapView.showsUserLocation = isActive }
         if follow.recenterRequests != context.coordinator.handledRecenter {
             context.coordinator.handledRecenter = follow.recenterRequests
             mapView.setUserTrackingMode(.follow, animated: true)

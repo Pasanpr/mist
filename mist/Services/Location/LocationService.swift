@@ -1,4 +1,5 @@
 import CoreLocation
+import os
 
 /// Wraps CoreLocation (ARCHITECTURE.md §6.1, §6.2).
 ///
@@ -39,6 +40,7 @@ final class LocationService: NSObject {
     private var monitor: CLMonitor?
     private var monitorTask: Task<Void, Never>?
     private static let restCondition = "rest"
+    private let log = Logger(subsystem: "mist", category: "Location")
 
     override init() {
         super.init()
@@ -74,6 +76,7 @@ final class LocationService: NSObject {
         isResting = false
         if backgroundSession == nil {
             backgroundSession = CLBackgroundActivitySession()
+            log.info("Background session started")
         }
         if liveTask == nil { startLiveUpdates() }
         Task { await monitor?.remove(Self.restCondition) }
@@ -112,6 +115,7 @@ final class LocationService: NSObject {
     func pauseLiveUpdates() {
         liveTask?.cancel()
         liveTask = nil
+        if backgroundSession != nil { log.info("Background session ended") }
         backgroundSession?.invalidate()
         backgroundSession = nil
     }

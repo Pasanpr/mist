@@ -10,6 +10,8 @@ struct MapboxFogMapView: UIViewRepresentable {
     let storeVersion: Int
     let look: MapLook
     let follow: MapFollow
+    /// Whether the app is in the foreground: the blue dot's location updates only run then.
+    let isActive: Bool
 
     func makeCoordinator() -> MapboxFogController {
         MapboxFogController(store: store, clarity: clarity, storeVersion: storeVersion, look: look, follow: follow)
@@ -17,6 +19,8 @@ struct MapboxFogMapView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MapView {
         let mapView = MapView(frame: .zero, mapInitOptions: MapInitOptions(mapStyle: look.style))
+        mapView.location.dataModel = context.coordinator.locationFeed.dataModel
+        context.coordinator.locationFeed.setActive(isActive)
         mapView.location.options.puckType = .puck2D()
         // North stays up and each look sets its own tilt, so stray two-finger movements during a
         // pinch don't twist or tilt the map.
@@ -32,6 +36,11 @@ struct MapboxFogMapView: UIViewRepresentable {
     func updateUIView(_ mapView: MapView, context: Context) {
         context.coordinator.update(clarity: clarity, storeVersion: storeVersion, look: look)
         context.coordinator.recenterIfRequested(follow.recenterRequests)
+        context.coordinator.locationFeed.setActive(isActive)
+    }
+
+    static func dismantleUIView(_ mapView: MapView, coordinator: MapboxFogController) {
+        coordinator.locationFeed.setActive(false)
     }
 }
 
@@ -59,6 +68,7 @@ final class MapboxFogController: ViewportStatusObserver {
     private var renders: [TilePath: Task<Void, Never>] = [:]
     private var clipTask: Task<Void, Never>?
     private let follow: MapFollow
+    let locationFeed = MapLocationFeed()
     private var handledRecenter = 0
     private weak var mapView: MapView?
     private var cancelables = Set<AnyCancelable>()

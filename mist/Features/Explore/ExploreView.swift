@@ -5,6 +5,8 @@ import SwiftUI
 /// location permission that needs fixing, and a suggested home.
 struct ExploreView: View {
     @Environment(Tracker.self) private var tracker
+    /// The map's own location dot runs only while the app is on screen.
+    @Environment(\.scenePhase) private var scenePhase
     /// Chosen in Settings.
     @AppStorage(MapProvider.storageKey) private var mapProvider = MapProvider.mapbox
     @AppStorage(MapLook.storageKey) private var mapLook = MapLook.dusk
@@ -19,10 +21,11 @@ struct ExploreView: View {
                     Group {
                         switch mapProvider {
                         case .apple:
-                            FogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion, follow: follow)
+                            FogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion, follow: follow,
+                                       isActive: scenePhase != .background)
                         case .mapbox:
                             MapboxFogMapView(store: store, clarity: clarity, storeVersion: tracker.storeVersion,
-                                             look: mapLook, follow: follow)
+                                             look: mapLook, follow: follow, isActive: scenePhase != .background)
                         }
                     }
                     // The map is a backdrop and reaches every edge; controls stay in the safe area.
